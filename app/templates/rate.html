@@ -1,42 +1,37 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% set page = "rate" %}
 {% block content %}
 {% set target = "/bewerten" %}{% include "_media.html" %}
-<p class="muted">{{ n_rated }} bewertet.{% if n_rated < 30 %} Ab etwa 30 Bewertungen zählt nur noch dein Geschmack.{% endif %}</p>
+<p class="muted">{{ n_rated }} bewertet.{% if n_rated < 30 %} Ab etwa 30 Bewertungen richten sich die Vorschläge nur noch nach deinem Geschmack.{% endif %}</p>
 
 {% if card %}
-<article class="card pick">
-  {% if card.poster_path %}<img src="{{ POSTER }}{{ card.poster_path }}" alt="">{% else %}<div class="noposter"></div>{% endif %}
-  <div>
-    <p class="muted small">Kennst du das?</p>
-    <h2>{{ card.title }} <span class="muted">{{ card.year or "" }}</span></h2>
-    <p>{{ card.overview[:300] }}{% if card.overview|length > 300 %}…{% endif %}</p>
-    {% if card.trailer %}<p><a href="https://www.youtube.com/watch?v={{ card.trailer }}" target="_blank" rel="noopener">▶ Trailer</a></p>{% endif %}
-  </div>
-  <form method="post" action="/bewerten" class="wide">
+<article class="title">
+  {% set t = card %}{% set services = none %}{% set expires_in = none %}{% set kicker = "Kennst du das?" %}
+  {% include "_title.html" %}
+  <form method="post" action="/bewerten" class="actions" style="display:block">
     <input type="hidden" name="title_id" value="{{ card.id }}">
     <input type="hidden" name="media" value="{{ media }}">
     {% set sid = "card" %}{% include "_slider.html" %}
     <div class="row">
-      <button name="action" value="score" class="primary">Bewerten</button>
-      <button name="action" value="unbekannt">Kenne ich nicht</button>
-      <button name="action" value="nope" class="quiet">Interessiert mich nicht</button>
+      <button name="action" value="score" class="primary">{{ I.icon("check") }} Bewerten</button>
+      <button name="action" value="unbekannt">{{ I.icon("skip") }} Kenne ich nicht</button>
+      <button name="action" value="nope" class="ghost">{{ I.icon("x") }} Interessiert mich nicht</button>
     </div>
   </form>
 </article>
 {% elif not q %}
-<p>Gerade nichts zu bewerten. Nach dem nächsten Abgleich kommen neue Titel dazu.</p>
+<p class="empty">Gerade nichts zu bewerten. Nach dem nächsten Abgleich kommen neue Titel dazu.</p>
 {% endif %}
 
-<h2>Titel suchen</h2>
+<h3>Gezielt suchen</h3>
 <form method="get" action="/bewerten" class="row">
   <input type="hidden" name="media" value="{{ media }}">
-  <input type="search" name="q" value="{{ q }}" placeholder="z. B. einen Film, den du kürzlich gesehen hast">
+  <input type="search" name="q" value="{{ q }}" placeholder="Titel, den du kennst">
   <button type="submit">Suchen</button>
 </form>
 {% if error %}<p class="warn">{{ error }}</p>{% endif %}
 {% for r in results %}
-<div class="card hit">
-  {% if r.poster_path %}<img src="https://image.tmdb.org/t/p/w92{{ r.poster_path }}" alt="">{% else %}<div class="noposter small"></div>{% endif %}
+<div class="hit">
+  {% if r.poster_path %}<img class="poster" src="https://image.tmdb.org/t/p/w92{{ r.poster_path }}" alt="">{% else %}<div class="poster"></div>{% endif %}
   <div>
     <strong>{{ r.title or r.name }}</strong>
     <span class="muted">{{ (r.release_date or r.first_air_date or "")[:4] }} · {{ "Serie" if r.media_type == "tv" else "Film" }}</span>
@@ -48,7 +43,7 @@
       {% set sid = "h" ~ loop.index %}{% include "_slider.html" %}
       <div class="row">
         <button name="action" value="score">Bewerten</button>
-        <button name="action" value="nope" class="quiet">Nie vorschlagen</button>
+        <button name="action" value="nope" class="ghost">Nie vorschlagen</button>
       </div>
     </form>
   </div>
@@ -56,10 +51,10 @@
 {% endfor %}
 
 {% if rated %}
-<h2>Zuletzt bewertet</h2>
+<h3>Zuletzt bewertet</h3>
 <ul class="list">
 {% for r in rated %}
-  <li><span class="score">{{ to_score(r.rating) if r.rating is not none else "·" }}</span> {{ r.title }} <span class="muted">{{ r.year or "" }}{% if r.status == "watching" %} · schaust du gerade{% elif r.status == "nope" %} · nie vorschlagen{% endif %}</span></li>
+  <li><span class="score">{{ to_score(r.rating) if r.rating is not none else "–" }}</span> {{ r.title }} <span class="muted">{{ r.year or "" }}{% if r.status == "watching" %} · wartet auf Bewertung{% elif r.status == "nope" %} · nie vorschlagen{% endif %}</span></li>
 {% endfor %}
 </ul>
 {% endif %}

@@ -1,16 +1,16 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% set page = "info" %}
 {% block content %}
 <h1>Info</h1>
-<h2>Verfügbare Titel</h2>
+<h3>Verfügbare Titel</h3>
 <ul class="list">{% for s in per_service %}<li>{{ s.service }}: {{ s.n }}</li>{% else %}<li>Noch keine Daten.</li>{% endfor %}</ul>
 <p>{{ stats.n or 0 }} Titel mit Feedback, davon {{ stats.rated or 0 }} bewertet.</p>
-<h2>Letzte Abgleiche</h2>
+<h3>Letzte Abgleiche</h3>
 <ul class="list">
 {% for s in syncs %}
   <li>{{ s.started_at[:16].replace("T", " ") }} UTC · {% if s.ok == 1 %}ok{% elif s.ok == 0 %}<span class="warn">Fehler</span>{% else %}läuft{% endif %} · {{ s.message or "" }}</li>
 {% else %}<li>Noch kein Abgleich.</li>{% endfor %}
 </ul>
-<h2>Quellen</h2>
+<h3>Quellen</h3>
 <p>Film- und Seriendaten: <a href="https://www.themoviedb.org/" target="_blank" rel="noopener">The Movie Database (TMDB)</a></p>
 <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
 <p>Streaming-Verfügbarkeit: JustWatch (über TMDB).</p>

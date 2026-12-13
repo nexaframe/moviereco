@@ -1,7 +1,8 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% set page = "start" %}
 {% block content %}
 {% if pending %}
-<section class="card ask">
+<section class="ask">
+  <p class="kicker">Kurz nachgefragt</p>
   <h2>Wie war „{{ pending.title }}“?</h2>
   <form method="post" action="/feedback">
     <input type="hidden" name="title_id" value="{{ pending.id }}">
@@ -9,7 +10,7 @@
     {% set sid = "recap" %}{% include "_slider.html" %}
     <div class="row">
       <button name="action" value="score" class="primary">Speichern</button>
-      <button name="action" value="nicht" class="quiet">Doch nicht geschaut</button>
+      <button name="action" value="nicht" class="ghost">Doch nicht geschaut</button>
     </div>
   </form>
 </section>
@@ -17,24 +18,24 @@
 
 {% set target = "/" %}{% include "_media.html" %}
 
-<form method="get" action="/vorschlaege" class="questions">
+<form method="get" action="/vorschlaege" id="filters">
   <input type="hidden" name="media" value="{{ media }}">
-  <fieldset><legend>Stimmung</legend>
-    {% for key, m in M.MOODS.items() %}<label class="chip"><input type="radio" name="mood" value="{{ key }}"><span>{{ m.label }}</span></label>{% endfor %}
-  </fieldset>
-  <fieldset><legend>Art</legend>
-    {% for key, labels in M.KINDS.items() %}<label class="chip"><input type="radio" name="kind" value="{{ key }}"><span>{{ labels[media] }}</span></label>{% endfor %}
-  </fieldset>
-  <fieldset><legend>Zeit</legend>
-    {% for key, label in M.DURATIONS.items() %}<label class="chip"><input type="radio" name="duration" value="{{ key }}"><span>{{ label }}</span></label>{% endfor %}
-  </fieldset>
-  <fieldset><legend>Anspruch</legend>
-    {% for key, label in M.DEPTH.items() %}<label class="chip"><input type="radio" name="depth" value="{{ key }}"><span>{{ label }}</span></label>{% endfor %}
-  </fieldset>
-  <div class="row">
-    <button type="submit" class="primary">Vorschläge zeigen</button>
-    <a class="button" href="/vorschlaege?media={{ media }}">Einfach überraschen</a>
-  </div>
+  <fieldset><legend>Stimmung</legend><div class="opts">
+    {% for key, m in M.MOODS.items() %}<label class="opt"><input type="radio" name="mood" value="{{ key }}"><span>{{ m.label }}</span></label>{% endfor %}
+  </div></fieldset>
+  <fieldset><legend>Art</legend><div class="opts">
+    {% for key, labels in M.KINDS.items() %}<label class="opt"><input type="radio" name="kind" value="{{ key }}"><span>{{ labels[media] }}</span></label>{% endfor %}
+  </div></fieldset>
+  <fieldset><legend>Zeit</legend><div class="opts">
+    {% for key, label in M.DURATIONS.items() %}<label class="opt"><input type="radio" name="duration" value="{{ key }}"><span>{{ label }}</span></label>{% endfor %}
+  </div></fieldset>
+  <fieldset><legend>Anspruch</legend><div class="opts">
+    {% for key, label in M.DEPTH.items() %}<label class="opt"><input type="radio" name="depth" value="{{ key }}"><span>{{ label }}</span></label>{% endfor %}
+  </div></fieldset>
+  <p class="muted">Alles optional. {{ available }} Titel auf deinen Diensten.{% if not available %} Der erste Abgleich läuft noch, siehe <a href="/info">Info</a>.{% endif %}</p>
 </form>
-<p class="muted">{{ available }} Titel aktuell auf deinen Diensten.{% if not available %} Der erste Abgleich läuft noch oder ist fehlgeschlagen, siehe <a href="/info">Info</a>.{% endif %}</p>
+<div class="actionbar"><div class="inner">
+  <button type="submit" form="filters" class="primary">Vorschläge zeigen</button>
+  <a class="btn" href="/vorschlaege?media={{ media }}">{{ I.icon("shuffle") }} Überraschen</a>
+</div></div>
 {% endblock %}

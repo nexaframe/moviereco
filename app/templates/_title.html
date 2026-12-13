@@ -1,0 +1,10 @@
+{# t = Titelzeile, services/expires_in optional #}
+{% if t.poster_path %}<img class="poster" src="{{ POSTER }}{{ t.poster_path }}" alt="" loading="lazy">{% else %}<div class="poster"></div>{% endif %}
+<div>
+  {% if kicker %}<p class="kicker">{{ kicker }}</p>{% endif %}
+  <h2>{{ t.title }}</h2>
+  <p class="meta">{{ t.year or "" }}{% if t.media_type == "tv" and t.seasons %}<span class="dot"></span>{{ t.seasons }} Staffel{{ "n" if t.seasons != 1 }}{% endif %}{% if t.runtime %}<span class="dot"></span>{{ t.runtime }} Min{% if t.media_type == "tv" %}/Folge{% endif %}{% endif %}{% for s in services or [] %}<span class="dot"></span><span class="svc">{{ s }}</span>{% endfor %}</p>
+  {% if expires_in is not none and expires_in is defined and expires_in <= 14 %}<span class="leaving">Nur noch {{ expires_in }} Tag{{ "e" if expires_in != 1 }} verfügbar</span>{% endif %}
+  <p class="overview">{{ t.overview }}</p>
+  {% if t.trailer %}<a class="trailer" href="https://www.youtube.com/watch?v={{ t.trailer }}" target="_blank" rel="noopener">{{ I.icon("play") }} Trailer</a>{% endif %}
+</div>

@@ -33,6 +33,7 @@ app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="
 
 
 templates.env.globals.update(M=M, POSTER=POSTER)
+templates.env.globals.update(I=templates.env.get_template("_icons.html").module)
 
 
 def _api(request: Request):
