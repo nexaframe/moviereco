@@ -40,7 +40,7 @@ Am Ende steht die Adresse, z. B. `http://192.168.178.40:8000`.
 ## Update
 
 ```bash
-pct exec <CTID> -- moviereco-update
+pct exec <CTID> -- bash /opt/moviereco/deploy/install.sh
 ```
 
 ## Nützliches
