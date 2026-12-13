@@ -101,6 +101,7 @@ def run_sync(settings: Settings | None = None, api: TMDB | None = None, conn=Non
 
 def main(argv=None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # keine Zeile pro Anfrage
     parser = argparse.ArgumentParser(description="MovieReco Abgleich")
     parser.add_argument("--providers", action="store_true", help="Anbieternamen fuer die Region zeigen")
     args = parser.parse_args(argv)
