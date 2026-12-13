@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS titles (
     poster_path TEXT,
     vote_average REAL,
     vote_count INTEGER,
-    details_at TEXT
+    details_at TEXT,
+    trailer TEXT                      -- YouTube-Key; '' = keiner gefunden; NULL = noch nicht geprueft
 );
 CREATE TABLE IF NOT EXISTS availability (
     title_id TEXT NOT NULL REFERENCES titles(id),
@@ -63,25 +64,31 @@ def connect(path: str) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL") if path != ":memory:" else None
     conn.executescript(SCHEMA)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(titles)")}
+    if "trailer" not in cols:  # Datenbank aus der ersten Version
+        conn.execute("ALTER TABLE titles ADD COLUMN trailer TEXT")
+        conn.commit()
     return conn
 
 
 def upsert_title(conn: sqlite3.Connection, t: dict) -> None:
     conn.execute(
         """INSERT INTO titles (id, tmdb_id, media_type, title, original_title, overview, year, runtime,
-                               seasons, genres, keywords, people, poster_path, vote_average, vote_count, details_at)
+                               seasons, genres, keywords, people, poster_path, vote_average, vote_count, details_at, trailer)
            VALUES (:id, :tmdb_id, :media_type, :title, :original_title, :overview, :year, :runtime,
-                   :seasons, :genres, :keywords, :people, :poster_path, :vote_average, :vote_count, :details_at)
+                   :seasons, :genres, :keywords, :people, :poster_path, :vote_average, :vote_count, :details_at, :trailer)
            ON CONFLICT(id) DO UPDATE SET
              title=excluded.title, original_title=excluded.original_title, overview=excluded.overview,
              year=excluded.year, runtime=excluded.runtime, seasons=excluded.seasons, genres=excluded.genres,
              keywords=excluded.keywords, people=excluded.people, poster_path=excluded.poster_path,
-             vote_average=excluded.vote_average, vote_count=excluded.vote_count, details_at=excluded.details_at""",
+             vote_average=excluded.vote_average, vote_count=excluded.vote_count, details_at=excluded.details_at,
+             trailer=excluded.trailer""",
         {
             **t,
             "genres": json.dumps(t.get("genres", [])),
             "keywords": json.dumps(t.get("keywords", [])),
             "people": json.dumps(t.get("people", [])),
+            "trailer": t.get("trailer"),
         },
     )
 

@@ -15,6 +15,7 @@
       {% if p.row.media_type == "tv" %}{% if p.row.seasons %}{{ p.row.seasons }} Staffel{{ "n" if p.row.seasons != 1 }}{% endif %}{% if p.row.runtime %} · {{ p.row.runtime }} Min/Folge{% endif %}{% elif p.row.runtime %}{{ p.row.runtime }} Min{% endif %}
     </p>
     <p>{{ p.row.overview[:400] }}{% if p.row.overview|length > 400 %}…{% endif %}</p>
+    {% if p.row.trailer %}<p><a href="https://www.youtube.com/watch?v={{ p.row.trailer }}" target="_blank" rel="noopener">▶ Trailer ansehen</a></p>{% endif %}
   </div>
   <form method="post" action="/feedback" class="row">
     <input type="hidden" name="title_id" value="{{ p.row.id }}">

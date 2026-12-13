@@ -146,3 +146,19 @@ def test_score_mapping():
     from app.main import from_score, to_score
     assert from_score(1) == -1 and from_score(10) == 1
     assert all(to_score(from_score(v)) == v for v in range(1, 11))
+
+
+def test_trailer_and_migration(conn, tmp_path):
+    assert conn.execute("SELECT trailer FROM titles WHERE id='movie:1'").fetchone()["trailer"] == "trailer1"
+    assert conn.execute("SELECT trailer FROM titles WHERE id='movie:2'").fetchone()["trailer"] == ""
+    # alte Datenbank ohne Spalte wird beim Start ergaenzt
+    import sqlite3
+    path = tmp_path / "old.sqlite3"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE titles (id TEXT PRIMARY KEY, tmdb_id INTEGER, media_type TEXT, title TEXT, "
+                "original_title TEXT, overview TEXT, year INTEGER, runtime INTEGER, seasons INTEGER, "
+                "genres TEXT, keywords TEXT, people TEXT, poster_path TEXT, vote_average REAL, "
+                "vote_count INTEGER, details_at TEXT)")
+    old.commit(); old.close()
+    c = connect(str(path))
+    assert "trailer" in {r["name"] for r in c.execute("PRAGMA table_info(titles)")}

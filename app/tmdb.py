@@ -50,8 +50,8 @@ class TMDB:
         )
 
     def details(self, media_type: str, tmdb_id: int) -> dict:
-        extra = "keywords,credits"
-        d = self.get(f"/{media_type}/{tmdb_id}", append_to_response=extra)
+        extra = "keywords,credits,videos"
+        d = self.get(f"/{media_type}/{tmdb_id}", append_to_response=extra, include_video_language="de,en,null")
         if not d.get("overview"):
             # Kein deutscher Kurztext: englischen nehmen, damit jede Kachel sagt, worum es geht
             d["overview"] = self.get(f"/{media_type}/{tmdb_id}", language="en-US").get("overview") or ""
@@ -82,6 +82,10 @@ def normalize(media_type: str, d: dict) -> dict:
         kw = (d.get("keywords") or {}).get("results", [])
         makers = [c["id"] for c in d.get("created_by", [])]
         seasons = d.get("number_of_seasons")
+    videos = [v for v in (d.get("videos") or {}).get("results", [])
+              if v.get("site") == "YouTube" and v.get("type") in ("Trailer", "Teaser")]
+    # Deutsch vor Englisch, Trailer vor Teaser, offizielle zuerst
+    videos.sort(key=lambda v: (v.get("iso_639_1") != "de", v.get("type") != "Trailer", not v.get("official")))
     cast = [c["id"] for c in (d.get("credits") or {}).get("cast", [])[:3]]
     return {
         "id": f"{media_type}:{d['id']}",
@@ -100,4 +104,5 @@ def normalize(media_type: str, d: dict) -> dict:
         "vote_average": d.get("vote_average"),
         "vote_count": d.get("vote_count"),
         "details_at": now_iso(),
+        "trailer": videos[0]["key"] if videos else "",
     }

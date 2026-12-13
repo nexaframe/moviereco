@@ -10,6 +10,7 @@
     <p class="muted small">Kennst du das?</p>
     <h2>{{ card.title }} <span class="muted">{{ card.year or "" }}</span></h2>
     <p>{{ card.overview[:300] }}{% if card.overview|length > 300 %}…{% endif %}</p>
+    {% if card.trailer %}<p><a href="https://www.youtube.com/watch?v={{ card.trailer }}" target="_blank" rel="noopener">▶ Trailer</a></p>{% endif %}
   </div>
   <form method="post" action="/bewerten" class="wide">
     <input type="hidden" name="title_id" value="{{ card.id }}">

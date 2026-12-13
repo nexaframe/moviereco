@@ -56,7 +56,7 @@ def run_sync(settings: Settings | None = None, api: TMDB | None = None, conn=Non
         # Details nur fuer neue oder alte Eintraege holen
         cutoff = (datetime.now(timezone.utc) - timedelta(days=settings.details_max_age_days)).isoformat()
         fresh = {row["id"] for row in conn.execute(
-            "SELECT id FROM titles WHERE details_at >= ?", (cutoff,))}
+            "SELECT id FROM titles WHERE details_at >= ? AND trailer IS NOT NULL", (cutoff,))}
         todo = [tid for tid in seen if tid not in fresh]
         for i, tid in enumerate(todo, 1):
             mt, tmdb_id = tid.split(":")

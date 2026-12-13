@@ -43,6 +43,10 @@ def _handler(request: httpx.Request) -> httpx.Response:
             "genres": [{"id": g} for g in m["genres"]],
             "keywords": {"keywords": [{"name": k} for k in m["kw"]]},
             "credits": {"crew": [{"id": m["director"], "job": "Director"}], "cast": [{"id": 900 + mid}]},
+            "videos": {"results": [
+                {"site": "YouTube", "type": "Teaser", "key": "teaser", "iso_639_1": "de", "official": True},
+                {"site": "YouTube", "type": "Trailer", "key": f"trailer{mid}", "iso_639_1": "de", "official": True},
+            ]} if mid == 1 else {"results": []},
             "poster_path": None, "vote_average": m["vote"][0], "vote_count": m["vote"][1]})
     if path.startswith("/tv/"):
         sid = int(path.split("/")[2])
