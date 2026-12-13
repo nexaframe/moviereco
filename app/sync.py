@@ -36,6 +36,7 @@ def run_sync(settings: Settings | None = None, api: TMDB | None = None, conn=Non
     conn = conn or connect(settings.db_path)
     api = api or TMDB(settings.tmdb_token, settings.language, settings.region)
     started = now_iso()
+    conn.execute("UPDATE sync_log SET ok=0, finished_at=?, message='abgebrochen' WHERE finished_at IS NULL", (started,))
     cur = conn.execute("INSERT INTO sync_log (started_at) VALUES (?)", (started,))
     log_id = cur.lastrowid
     conn.commit()
@@ -53,33 +54,47 @@ def run_sync(settings: Settings | None = None, api: TMDB | None = None, conn=Non
                     page += 1
                 log.info("%s %s: %d Seiten", label, mt, min(total, settings.max_pages))
 
-        # Details nur fuer neue oder alte Eintraege holen
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=settings.details_max_age_days)).isoformat()
-        fresh = {row["id"] for row in conn.execute(
-            "SELECT id FROM titles WHERE details_at >= ? AND trailer IS NOT NULL", (cutoff,))}
-        todo = [tid for tid in seen if tid not in fresh]
-        for i, tid in enumerate(todo, 1):
-            mt, tmdb_id = tid.split(":")
-            try:
-                upsert_title(conn, normalize(mt, api.details(mt, int(tmdb_id))))
-            except Exception as exc:  # einzelner Titel darf den Lauf nicht stoppen
-                log.warning("Details fuer %s fehlgeschlagen: %s", tid, exc)
-            if i % 200 == 0:
-                conn.commit()
-                log.info("Details %d/%d", i, len(todo))
-        conn.commit()
-
-        # Verfuegbarkeit ersetzen (Ablaufdaten bleiben erhalten, solange der Titel da ist)
         stamp = now_iso()
-        known = {row["id"] for row in conn.execute("SELECT id FROM titles")}
-        for tid, labels in seen.items():
-            if tid not in known:
-                continue
-            for label in labels:
+
+        def mark_available(tid: str) -> None:
+            for label in seen[tid]:
                 conn.execute(
                     """INSERT INTO availability (title_id, service, last_seen) VALUES (?, ?, ?)
                        ON CONFLICT(title_id, service) DO UPDATE SET last_seen=excluded.last_seen""",
                     (tid, label, stamp))
+
+        # Titel mit aktuellen Details sofort als verfuegbar eintragen
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=settings.details_max_age_days)).isoformat()
+        fresh = {row["id"] for row in conn.execute(
+            "SELECT id FROM titles WHERE details_at >= ? AND trailer IS NOT NULL", (cutoff,))}
+        for tid in seen:
+            if tid in fresh:
+                mark_available(tid)
+        conn.commit()
+
+        # Details fuer neue oder alte Eintraege holen. Kurze Schreibvorgaenge, damit die App
+        # waehrenddessen bewerten kann, und jeder fertige Titel ist sofort vorschlagbar.
+        todo = [tid for tid in seen if tid not in fresh]
+        for i, tid in enumerate(todo, 1):
+            mt, tmdb_id = tid.split(":")
+            try:
+                row = normalize(mt, api.details(mt, int(tmdb_id)))
+                upsert_title(conn, row)
+                mark_available(tid)
+                conn.commit()
+            except Exception as exc:  # einzelner Titel darf den Lauf nicht stoppen
+                conn.rollback()
+                log.warning("Details fuer %s fehlgeschlagen: %s", tid, exc)
+            if i % 500 == 0:
+                log.info("Details %d/%d", i, len(todo))
+
+        # Titel mit aelteren Details, die gerade nicht neu geladen wurden, aber bekannt sind
+        known = {row["id"] for row in conn.execute("SELECT id FROM titles")}
+        for tid in seen:
+            if tid in known:
+                mark_available(tid)
+        conn.commit()
+
         conn.execute("CREATE TEMP TABLE IF NOT EXISTS seen_now (title_id TEXT, service TEXT)")
         conn.execute("DELETE FROM seen_now")
         conn.executemany("INSERT INTO seen_now VALUES (?, ?)",
