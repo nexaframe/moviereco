@@ -50,8 +50,9 @@ class TMDB:
         )
 
     def details(self, media_type: str, tmdb_id: int) -> dict:
-        extra = "keywords,credits,videos"
+        extra = "keywords,credits,videos,external_ids"
         d = self.get(f"/{media_type}/{tmdb_id}", append_to_response=extra, include_video_language="de,en,null")
+        d["_de_missing"] = not d.get("overview")
         if not d.get("overview"):
             # Kein deutscher Kurztext: englischen nehmen, damit jede Kachel sagt, worum es geht
             d["overview"] = self.get(f"/{media_type}/{tmdb_id}", language="en-US").get("overview") or ""
@@ -105,4 +106,10 @@ def normalize(media_type: str, d: dict) -> dict:
         "vote_count": d.get("vote_count"),
         "details_at": now_iso(),
         "trailer": videos[0]["key"] if videos else "",
+        "de_missing": 1 if d.get("_de_missing") else 0,
+        "imdb_id": d.get("imdb_id") or (d.get("external_ids") or {}).get("imdb_id"),
     }
+
+
+def external_imdb_id(api: "TMDB", media_type: str, tmdb_id: int) -> str | None:
+    return api.get(f"/{media_type}/{tmdb_id}/external_ids").get("imdb_id")

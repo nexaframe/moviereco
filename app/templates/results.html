@@ -1,12 +1,13 @@
 {% extends "base.html" %}{% set page = "start" %}
 {% block content %}
-{% set target = "/vorschlaege" %}{% set extra = "&mood=" ~ query.mood ~ "&kind=" ~ query.kind ~ "&duration=" ~ query.duration ~ "&depth=" ~ query.depth %}{% include "_media.html" %}
+{% set target = "/vorschlaege" %}{% set extra = "&mood=" ~ query.mood ~ "&kind=" ~ query.kind ~ "&duration=" ~ query.duration ~ "&depth=" ~ query.depth ~ ("&neu=1" if query.neu else "") %}{% include "_media.html" %}
+{% if query.neu %}<p class="kicker">Neu auf deinen Diensten</p>{% endif %}
 {% if not picks %}
 <p class="empty">Nichts gefunden. Versuch es mit weniger Filtern oder <a href="/vorschlaege?media={{ media }}">lass dich überraschen</a>.</p>
 {% endif %}
 {% for p in picks %}
 <article class="title">
-  {% set t = p.row %}{% set services = p.services %}{% set expires_in = p.expires_in %}{% set kicker = none %}
+  {% set t = p.row %}{% set services = p.services %}{% set expires_in = p.expires_in %}{% set kicker = none %}{% set label = p.new_label %}{% set xr = ext.get(p.row.id) %}
   {% include "_title.html" %}
   <form method="post" action="/feedback" class="actions">
     <input type="hidden" name="title_id" value="{{ p.row.id }}">

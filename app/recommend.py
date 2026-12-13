@@ -23,6 +23,7 @@ class Answers:
     kind: str | None = None
     duration: str | None = None
     depth: str | None = None
+    only_new: bool = False
 
 
 @dataclass
@@ -32,6 +33,7 @@ class Pick:
     parts: dict
     services: list = field(default_factory=list)
     expires_in: int | None = None
+    new_label: str | None = None
 
 
 def _features(row: dict) -> list[tuple[str, float]]:
@@ -143,15 +145,21 @@ def recommend(conn: sqlite3.Connection, a: Answers, n: int = 3, exclude: set[str
     profile, n_rated = build_profile(conn)
 
     rows = conn.execute(
-        """SELECT t.*, group_concat(a.service) AS services, min(a.expires_at) AS expires_at
+        """SELECT t.*, group_concat(a.service) AS services, min(a.expires_at) AS expires_at,
+                  min(a.first_seen) AS first_seen
            FROM titles t JOIN availability a ON a.title_id = t.id
            LEFT JOIN feedback f ON f.title_id = t.id
            WHERE f.title_id IS NULL
            GROUP BY t.id""").fetchall()
 
+    baseline = conn.execute("SELECT min(first_seen) AS b FROM availability").fetchone()["b"]
+
     picks: list[Pick] = []
     for r in rows:
         row = _load(r)
+        label = new_label(row, baseline, today)
+        if a.only_new and not label:
+            continue
         if row["id"] in exclude or set(row["genres"]) & M.EXCLUDE_ALWAYS:
             continue
         if a.media and row["media_type"] != a.media:
@@ -175,10 +183,50 @@ def recommend(conn: sqlite3.Connection, a: Answers, n: int = 3, exclude: set[str
         }
         score = sum(WEIGHTS[k] * v for k, v in parts.items())
         picks.append(Pick(row=row, score=score, parts=parts,
-                          services=sorted(set((row.get("services") or "").split(","))), expires_in=days))
+                          services=sorted(set((row.get("services") or "").split(","))), expires_in=days,
+                          new_label=label))
 
     picks.sort(key=lambda p: p.score, reverse=True)
     return picks[:n]
+
+
+NEW_DAYS = 21
+
+
+def new_label(row: dict, baseline: str | None, today: date) -> str | None:
+    """'Neu bei Prime', wenn der Titel in den letzten 3 Wochen auf einem Dienst dazukam
+    (nicht beim allerersten Abgleich), sonst 'Neuerscheinung', wenn er dieses oder letztes Jahr erschien."""
+    fs = row.get("first_seen")
+    if fs and baseline:
+        try:
+            first, base = date.fromisoformat(fs[:10]), date.fromisoformat(baseline[:10])
+            if first > base and (today - first).days <= NEW_DAYS:
+                service = sorted((row.get("services") or "").split(","))[0]
+                return f"Neu bei {service}" if service else "Neu"
+        except ValueError:
+            pass
+    if row.get("year") and row["year"] >= today.year - 1:
+        return "Neuerscheinung"
+    return None
+
+
+def rate_queue(conn: sqlite3.Connection, media: str | None = "movie", n: int = 20,
+               exclude: set[str] | None = None) -> list[dict]:
+    """Bekannte Titel zuerst (viele TMDB-Stimmen), ohne Feedback und nicht uebersprungen."""
+    sql = """SELECT t.* FROM titles t
+             LEFT JOIN feedback f ON f.title_id = t.id
+             LEFT JOIN rate_skip s ON s.title_id = t.id
+             WHERE f.title_id IS NULL AND s.title_id IS NULL"""
+    params: list = []
+    if media:
+        sql += " AND t.media_type = ?"
+        params.append(media)
+    if exclude:
+        sql += f" AND t.id NOT IN ({','.join('?' * len(exclude))})"
+        params += list(exclude)
+    sql += " ORDER BY coalesce(t.vote_count, 0) DESC LIMIT ?"
+    params.append(n)
+    return [_load(r) for r in conn.execute(sql, params).fetchall()]
 
 
 def pending_question(conn: sqlite3.Connection) -> dict | None:

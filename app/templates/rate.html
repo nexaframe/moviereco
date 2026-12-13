@@ -1,25 +1,22 @@
 {% extends "base.html" %}{% set page = "rate" %}
 {% block content %}
 {% set target = "/bewerten" %}{% include "_media.html" %}
-<p class="muted">{{ n_rated }} bewertet.{% if n_rated < 30 %} Ab etwa 30 Bewertungen richten sich die Vorschläge nur noch nach deinem Geschmack.{% endif %}</p>
 
-{% if card %}
-<article class="title">
-  {% set t = card %}{% set services = none %}{% set expires_in = none %}{% set kicker = "Kennst du das?" %}
-  {% include "_title.html" %}
-  <form method="post" action="/bewerten" class="actions" style="display:block">
-    <input type="hidden" name="title_id" value="{{ card.id }}">
-    <input type="hidden" name="media" value="{{ media }}">
-    {% set sid = "card" %}{% include "_slider.html" %}
-    <div class="row">
-      <button name="action" value="score" class="primary">{{ I.icon("check") }} Bewerten</button>
-      <button name="action" value="unbekannt">{{ I.icon("skip") }} Kenne ich nicht</button>
-      <button name="action" value="nope" class="ghost">{{ I.icon("x") }} Interessiert mich nicht</button>
-    </div>
-  </form>
-</article>
-{% elif not q %}
-<p class="empty">Gerade nichts zu bewerten. Nach dem nächsten Abgleich kommen neue Titel dazu.</p>
+{% if not q %}
+<div class="swipe" id="swipe" data-media="{{ media }}">
+  <p class="muted small" id="count">{{ n_rated }} bewertet{% if n_rated < 30 %} · ab etwa 30 zählt nur noch dein Geschmack{% endif %}</p>
+  <div class="deck" id="deck"></div>
+  <p class="empty" id="done" hidden>Gerade nichts mehr zu bewerten. Nach dem nächsten Abgleich kommen neue Titel dazu.</p>
+  <div class="swipe-buttons" id="buttons">
+    <button type="button" data-act="nein" title="Nicht meins (←)" aria-label="Nicht meins">{{ I.icon("x") }}<span>Nicht meins</span></button>
+    <button type="button" data-act="unbekannt" title="Kenne ich nicht (↓)" aria-label="Kenne ich nicht"><b>?</b><span>Kenne ich nicht</span></button>
+    <button type="button" data-act="gut" title="Gut (→)" aria-label="Gut">{{ I.icon("check") }}<span>Gut</span></button>
+    <button type="button" data-act="super" title="Großartig (↑)" aria-label="Großartig"><b>★</b><span>Großartig</span></button>
+  </div>
+  <p class="swipe-help muted small">Wischen: rechts gut, links nicht meins, hoch großartig, runter kenne ich nicht. <button type="button" class="ghost small" id="undo" hidden>Rückgängig</button></p>
+</div>
+<script id="queue" type="application/json">{{ queue | tojson }}</script>
+<script src="/static/swipe.js" defer></script>
 {% endif %}
 
 <h3>Gezielt suchen</h3>
@@ -27,6 +24,7 @@
   <input type="hidden" name="media" value="{{ media }}">
   <input type="search" name="q" value="{{ q }}" placeholder="Titel, den du kennst">
   <button type="submit">Suchen</button>
+  {% if q %}<a class="btn ghost" href="/bewerten?media={{ media }}">Zurück zum Wischen</a>{% endif %}
 </form>
 {% if error %}<p class="warn">{{ error }}</p>{% endif %}
 {% for r in results %}

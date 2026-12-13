@@ -1,10 +1,16 @@
-{# t = Titelzeile, services/expires_in optional #}
+{# t = Titelzeile; optional: services, expires_in, kicker, label, xr (IMDb/RT) #}
 {% if t.poster_path %}<img class="poster" src="{{ POSTER }}{{ t.poster_path }}" alt="" loading="lazy">{% else %}<div class="poster"></div>{% endif %}
 <div>
   {% if kicker %}<p class="kicker">{{ kicker }}</p>{% endif %}
   <h2>{{ t.title }}</h2>
   <p class="meta">{{ t.year or "" }}{% if t.media_type == "tv" and t.seasons %}<span class="dot"></span>{{ t.seasons }} Staffel{{ "n" if t.seasons != 1 }}{% endif %}{% if t.runtime %}<span class="dot"></span>{{ t.runtime }} Min{% if t.media_type == "tv" %}/Folge{% endif %}{% endif %}{% for s in services or [] %}<span class="dot"></span><span class="svc">{{ s }}</span>{% endfor %}</p>
-  {% if expires_in is not none and expires_in is defined and expires_in <= 14 %}<span class="leaving">Nur noch {{ expires_in }} Tag{{ "e" if expires_in != 1 }} verfügbar</span>{% endif %}
+  {% set has_badge = label or (expires_in is defined and expires_in is not none and expires_in <= 14) or t.de_missing %}
+  {% if has_badge %}<div class="badges">
+    {% if label %}<span class="badge new">{{ label }}</span>{% endif %}
+    {% if expires_in is defined and expires_in is not none and expires_in <= 14 %}<span class="badge leaving">Nur noch {{ expires_in }} Tag{{ "e" if expires_in != 1 }}</span>{% endif %}
+    {% if t.de_missing %}<span class="badge" title="TMDB hat keinen deutschen Text. Oft ein Hinweis, dass es nur die Originalfassung gibt.">Evtl. nur OV</span>{% endif %}
+  </div>{% endif %}
+  <p class="scores">{% if t.vote_count and t.vote_count >= 20 %}TMDB <b>{{ "%.1f"|format(t.vote_average)|replace(".", ",") }}</b>{% endif %}{% if xr and xr.imdb %}<span class="dot"></span>IMDb <b>{{ "%.1f"|format(xr.imdb)|replace(".", ",") }}</b>{% endif %}{% if xr and xr.rt is not none %}<span class="dot"></span>Rotten Tomatoes <b>{{ xr.rt }} %</b>{% endif %}</p>
   <p class="overview">{{ t.overview }}</p>
   {% if t.trailer %}<a class="trailer" href="https://www.youtube.com/watch?v={{ t.trailer }}" target="_blank" rel="noopener">{{ I.icon("play") }} Trailer</a>{% endif %}
 </div>

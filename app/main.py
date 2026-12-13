@@ -5,14 +5,15 @@ from urllib.parse import urlencode
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from . import moods as M
 from .config import get_settings
 from .db import clear_feedback, connect, set_feedback, upsert_title
-from .recommend import Answers, next_to_rate, pending_question, recommend
+from .external import ratings_for
+from .recommend import Answers, pending_question, rate_queue, recommend
 
 HERE = os.path.dirname(__file__)
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
@@ -50,25 +51,30 @@ def _media(value: str) -> str:
 def index(request: Request, media: str = "movie"):
     conn = request.app.state.db
     counts = conn.execute("SELECT count(DISTINCT title_id) AS n FROM availability").fetchone()["n"]
+    media = _media(media)
+    fresh = recommend(conn, Answers(media, only_new=True), n=12) if counts else []
     return templates.TemplateResponse(request, "index.html", {
-        "pending": pending_question(conn), "available": counts, "media": _media(media),
+        "pending": pending_question(conn), "available": counts, "media": media, "fresh": fresh,
     })
 
 
 @app.get("/vorschlaege", response_class=HTMLResponse)
 def suggestions(request: Request, media: str = "movie", mood: str = "", kind: str = "", duration: str = "",
-                depth: str = "", exclude: str = "", seed: int | None = None):
+                depth: str = "", exclude: str = "", seed: int | None = None, neu: str = ""):
     conn = request.app.state.db
     media = _media(media)
     if seed is None:
         seed = random.randrange(1 << 30)
-    answers = Answers(media, mood or None, kind or None, duration or None, depth or None)
+    answers = Answers(media, mood or None, kind or None, duration or None, depth or None, only_new=bool(neu))
     excluded = {e for e in exclude.split(",") if e}
     picks = recommend(conn, answers, exclude=excluded, seed=seed)
+    ext = ratings_for(conn, [p.row for p in picks], lambda: _api(request))
     query = {"media": media, "mood": mood, "kind": kind, "duration": duration, "depth": depth}
+    if neu:
+        query["neu"] = "1"
     base = "/vorschlaege?" + urlencode(query)
     return templates.TemplateResponse(request, "results.html", {
-        "picks": picks, "answers": answers, "query": query, "media": media,
+        "picks": picks, "answers": answers, "query": query, "media": media, "ext": ext,
         # gleiche Liste, ein Titel mehr ausgeschlossen, gleicher seed -> nur dieser wird ersetzt
         "skip_url": lambda tid: base + "&" + urlencode({"exclude": ",".join(sorted(excluded | {tid})), "seed": seed}),
         "same_url": base + "&" + urlencode({"exclude": ",".join(sorted(excluded)), "seed": seed}),
@@ -132,8 +138,41 @@ def rate(request: Request, media: str = "movie", q: str = ""):
     n_rated = conn.execute("SELECT count(*) AS n FROM feedback WHERE rating IS NOT NULL").fetchone()["n"]
     return templates.TemplateResponse(request, "rate.html", {
         "media": media, "q": q, "results": results, "error": error, "rated": rated, "n_rated": n_rated,
-        "card": None if q.strip() else next_to_rate(conn, media),
+        "queue": [] if q.strip() else [_card(t) for t in rate_queue(conn, media, 15)],
     })
+
+
+def _card(t: dict) -> dict:
+    return {k: t.get(k) for k in ("id", "title", "year", "media_type", "runtime", "poster_path", "trailer",
+                                   "vote_average", "vote_count")} | {"overview": (t.get("overview") or "")[:280]}
+
+
+@app.get("/api/bewerten")
+def api_rate_queue(request: Request, media: str = "movie", exclude: str = ""):
+    conn = request.app.state.db
+    excluded = {e for e in exclude.split(",") if e}
+    return [_card(t) for t in rate_queue(conn, _media(media), 15, excluded)]
+
+
+@app.post("/api/bewerten")
+async def api_rate(request: Request):
+    data = await request.json()
+    conn = request.app.state.db
+    title_id, action = str(data.get("title_id", "")), str(data.get("action", ""))
+    if not conn.execute("SELECT 1 FROM titles WHERE id = ?", (title_id,)).fetchone():
+        return JSONResponse({"ok": False, "error": "unbekannter Titel"}, status_code=404)
+    if action == "undo":
+        conn.execute("DELETE FROM rate_skip WHERE title_id = ?", (title_id,))
+        clear_feedback(conn, title_id)
+    elif action == "unbekannt":
+        conn.execute("INSERT OR REPLACE INTO rate_skip (title_id, skipped_at) VALUES (?, datetime('now'))",
+                     (title_id,))
+        conn.commit()
+    else:
+        score = data.get("score")
+        _apply(conn, title_id, action, int(score) if score is not None else None)
+    n = conn.execute("SELECT count(*) AS n FROM feedback WHERE rating IS NOT NULL").fetchone()["n"]
+    return {"ok": True, "n_rated": n}
 
 
 @app.post("/bewerten")

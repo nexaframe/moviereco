@@ -18,6 +18,13 @@
 
 {% set target = "/" %}{% include "_media.html" %}
 
+{% if fresh %}
+<div class="section-head"><h3>Neu auf deinen Diensten</h3><a href="/vorschlaege?media={{ media }}&neu=1">Vorschläge daraus →</a></div>
+<div class="strip">
+  {% for p in fresh %}<a href="/vorschlaege?media={{ media }}&neu=1" title="{{ p.row.title }}">{% if p.row.poster_path %}<img class="poster" src="https://image.tmdb.org/t/p/w185{{ p.row.poster_path }}" alt="" loading="lazy">{% else %}<div class="poster"></div>{% endif %}<span>{{ p.row.title }}</span><span>{{ p.new_label }}</span></a>{% endfor %}
+</div>
+{% endif %}
+
 <form method="get" action="/vorschlaege" id="filters">
   <input type="hidden" name="media" value="{{ media }}">
   <fieldset><legend>Stimmung</legend><div class="opts">

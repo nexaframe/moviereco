@@ -53,3 +53,18 @@ pct exec <CTID> -- bash /opt/moviereco/deploy/install.sh
 | Token ändern | `pct exec <CTID> -- nano /etc/moviereco.env`, danach `systemctl restart moviereco` |
 
 Der Token gehört nie ins Repo oder in Notizen.
+
+## Optional: IMDb- und Rotten-Tomatoes-Wertung
+
+1. Kostenlosen Schlüssel holen: https://www.omdbapi.com/apikey.aspx (Variante „FREE“, 1000 Abrufe pro Tag). Der Schlüssel kommt per Mail und muss dort einmal aktiviert werden.
+2. In der Proxmox-Shell die Konfiguration öffnen:
+   ```
+   pct exec 103 -- nano /etc/moviereco.env
+   ```
+3. Unten eine Zeile ergänzen: `OMDB_API_KEY=<dein Schlüssel>`, speichern mit Strg+O, Enter, Strg+X.
+4. App neu starten:
+   ```
+   pct exec 103 -- systemctl restart moviereco
+   ```
+
+Die Wertungen werden nur für angezeigte Titel geholt und 30 Tage zwischengespeichert. Ohne Schlüssel zeigt die App nur die TMDB-Wertung.

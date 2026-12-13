@@ -134,9 +134,18 @@ def test_web_flow(tmp_path, monkeypatch):
         client.post("/bewerten", data={"media_type": "movie", "tmdb_id": 1, "action": "score", "score": "8", "q": "krimi"})
         assert '<span class="score">8</span> Alter Krimi' in client.get("/bewerten").text
         page = client.get("/bewerten").text
-        assert "Kennst du das?" in page and "Langer Thriller" in page
-        client.post("/bewerten", data={"title_id": "movie:5", "action": "unbekannt"})
-        assert "Langer Thriller" not in client.get("/bewerten").text
+        assert "Langer Thriller" in page  # Warteschlange steckt als JSON in der Seite
+        queue = client.get("/api/bewerten").json()
+        assert queue[0]["id"] == "movie:5" and all(t["id"] != "movie:1" for t in queue)
+        r = client.post("/api/bewerten", json={"title_id": "movie:5", "action": "unbekannt"}).json()
+        assert r["ok"]
+        assert all(t["id"] != "movie:5" for t in client.get("/api/bewerten").json())
+        client.post("/api/bewerten", json={"title_id": "movie:5", "action": "undo"})
+        assert any(t["id"] == "movie:5" for t in client.get("/api/bewerten").json())
+        r = client.post("/api/bewerten", json={"title_id": "movie:5", "action": "score", "score": 10}).json()
+        assert r["n_rated"] == 3
+        assert client.post("/api/bewerten", json={"title_id": "movie:999", "action": "score", "score": 5}).status_code == 404
+        assert "Neu auf deinen Diensten" in client.get("/vorschlaege", params={"neu": "1"}).text
         assert "Krimiserie" in client.get("/vorschlaege", params={"media": "tv"}).text
         assert "Krimiserie" not in client.get("/vorschlaege").text
         assert "JustWatch" in client.get("/info").text
@@ -162,3 +171,21 @@ def test_trailer_and_migration(conn, tmp_path):
     old.commit(); old.close()
     c = connect(str(path))
     assert "trailer" in {r["name"] for r in c.execute("PRAGMA table_info(titles)")}
+
+
+def test_new_label():
+    from datetime import date
+    from app.recommend import new_label
+    today = date(2026, 12, 13)
+    base = "2026-12-01T00:00:00"
+    assert new_label({"first_seen": "2026-12-10T05:00", "services": "WOW", "year": 1999}, base, today) == "Neu bei WOW"
+    assert new_label({"first_seen": "2026-12-01T05:00", "services": "WOW", "year": 1999}, base, today) is None
+    assert new_label({"first_seen": "2026-12-01T05:00", "services": "WOW", "year": 2026}, base, today) == "Neuerscheinung"
+
+
+def test_omdb_parsing():
+    import httpx
+    from app.external import fetch_omdb
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={
+        "imdbRating": "8.8", "Ratings": [{"Source": "Rotten Tomatoes", "Value": "87%"}]})))
+    assert fetch_omdb("tt1375666", "k", client) == {"imdb": 8.8, "rt": 87}

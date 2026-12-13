@@ -59,9 +59,9 @@ def run_sync(settings: Settings | None = None, api: TMDB | None = None, conn=Non
         def mark_available(tid: str) -> None:
             for label in seen[tid]:
                 conn.execute(
-                    """INSERT INTO availability (title_id, service, last_seen) VALUES (?, ?, ?)
+                    """INSERT INTO availability (title_id, service, last_seen, first_seen) VALUES (?, ?, ?, ?)
                        ON CONFLICT(title_id, service) DO UPDATE SET last_seen=excluded.last_seen""",
-                    (tid, label, stamp))
+                    (tid, label, stamp, stamp))
 
         # Titel mit aktuellen Details sofort als verfuegbar eintragen
         cutoff = (datetime.now(timezone.utc) - timedelta(days=settings.details_max_age_days)).isoformat()
