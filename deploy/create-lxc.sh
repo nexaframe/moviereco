@@ -69,7 +69,7 @@ printf 'TMDB_READ_TOKEN=%s\n' "$TMDB_TOKEN" | pct exec "$CTID" -- sh -c 'umask 0
 unset TMDB_TOKEN
 
 say "App installieren"
-pct exec "$CTID" -- bash -c "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates >/dev/null \
+pct exec "$CTID" -- env LANG=C.UTF-8 LC_ALL=C.UTF-8 bash -c "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates >/dev/null \
   && git clone -q '$REPO_URL' /opt/moviereco && bash /opt/moviereco/deploy/install.sh"
 
 CT_IP="$(pct exec "$CTID" -- hostname -I | awk '{print $1}')"
