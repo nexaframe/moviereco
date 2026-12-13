@@ -10,6 +10,7 @@ apt-get install -y -qq python3 python3-venv git sqlite3 ca-certificates >/dev/nu
 
 id moviereco >/dev/null 2>&1 || useradd --system --home "$DATA_DIR" --shell /usr/sbin/nologin moviereco
 install -d -o moviereco -g moviereco -m 750 "$DATA_DIR"
+chown -R moviereco:moviereco "$DATA_DIR"   # falls Dateien versehentlich root gehoeren
 
 # Erst den neuen Stand holen, dann die frische Kopie dieses Skripts ausführen
 if [ -d "$APP_DIR/.git" ] && [ "${MOVIERECO_PULLED:-}" != 1 ]; then
@@ -33,8 +34,9 @@ systemctl daemon-reload
 systemctl enable -q --now moviereco.service moviereco-sync.timer
 systemctl restart moviereco.service
 
-# Erster Abgleich, falls die Datenbank noch leer ist
-if ! sqlite3 "$DATA_DIR/moviereco.sqlite3" "SELECT 1 FROM sync_log WHERE ok=1 LIMIT 1" 2>/dev/null | grep -q 1; then
+# Erster Abgleich, falls es noch keinen erfolgreichen gab (nur lesend pruefen, als App-Nutzer)
+DB="$DATA_DIR/moviereco.sqlite3"
+if ! { [ -f "$DB" ] && runuser -u moviereco -- sqlite3 -readonly "$DB" "SELECT 1 FROM sync_log WHERE ok=1 LIMIT 1" 2>/dev/null | grep -q 1; }; then
   systemctl start --no-block moviereco-sync.service
 fi
 echo "MovieReco installiert: http://$(hostname -I | awk '{print $1}'):8000"
