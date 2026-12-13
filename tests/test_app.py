@@ -1,4 +1,3 @@
-import random
 from datetime import date, timedelta
 
 import pytest
@@ -47,28 +46,43 @@ def test_sync_removes_titles_that_left(conn):
     assert "movie:2" not in avail
 
 
-def test_kinds(conn):
-    rng = random.Random(1)
-    assert set(ids(recommend(conn, Answers(kind="truecrime"), n=10, rng=rng))) == {"movie:3"}
-    assert set(ids(recommend(conn, Answers(kind="dokudrama"), n=10, rng=rng))) == {"movie:4"}
-    assert set(ids(recommend(conn, Answers(kind="serie"), n=10, rng=rng))) == {"tv:50"}
-    films = set(ids(recommend(conn, Answers(kind="film"), n=10, rng=rng)))
-    assert "movie:3" not in films and "tv:50" not in films
+def test_media_and_kinds(conn):
+    assert set(ids(recommend(conn, Answers(kind="truecrime"), n=10, seed=1))) == {"movie:3"}
+    assert set(ids(recommend(conn, Answers(kind="dokudrama"), n=10, seed=1))) == {"movie:4"}
+    assert set(ids(recommend(conn, Answers(media="tv"), n=10, seed=1))) == {"tv:50"}
+    films = set(ids(recommend(conn, Answers(kind="fiktion"), n=10, seed=1)))
+    assert "movie:3" not in films and "tv:50" not in films  # Standard: nur Filme, ohne Dokus
+    both = set(ids(recommend(conn, Answers(media=None), n=10, seed=1)))
+    assert "tv:50" in both and "movie:1" in both
+
+
+def test_skip_keeps_other_picks(conn):
+    first = ids(recommend(conn, Answers(), n=3, seed=42))
+    second = ids(recommend(conn, Answers(), n=3, seed=42, exclude={first[1]}))
+    assert first[1] not in second and first[0] in second and first[2] in second
+
+
+def test_rating_queue(conn):
+    from app.recommend import next_to_rate
+    first = next_to_rate(conn, "movie")
+    assert first["id"] == "movie:1"  # meiste TMDB-Stimmen zuerst
+    conn.execute("INSERT INTO rate_skip VALUES ('movie:1', 'x')")
+    assert next_to_rate(conn, "movie")["id"] == "movie:5"
+    assert next_to_rate(conn, "tv")["id"] == "tv:50"
 
 
 def test_mood_and_duration(conn):
-    rng = random.Random(1)
-    picks = ids(recommend(conn, Answers(mood="lachen"), n=10, rng=rng))
+    picks = ids(recommend(conn, Answers(mood="lachen"), n=10, seed=1))
     assert picks == ["movie:2"]
-    short = set(ids(recommend(conn, Answers(mood="spannung", duration="kurz"), n=10, rng=rng)))
+    short = set(ids(recommend(conn, Answers(mood="spannung", duration="kurz"), n=10, seed=1)))
     assert "movie:5" not in short and "movie:1" in short
 
 
 def test_feedback_excludes_and_shapes_taste(conn):
     # Neue Komoedie ist neu, darf nicht benachteiligt werden: Daumen hoch fuer Komoedien hebt sie
-    before = {p.row["id"]: p.parts["taste"] for p in recommend(conn, Answers(), n=10, rng=random.Random(3))}
+    before = {p.row["id"]: p.parts["taste"] for p in recommend(conn, Answers(), n=10, seed=3)}
     set_feedback(conn, "movie:1", "seen", -1)   # alter Krimi gefaellt nicht
-    picks = recommend(conn, Answers(), n=10, rng=random.Random(3))
+    picks = recommend(conn, Answers(), n=10, seed=3)
     assert "movie:1" not in ids(picks)
     after = {p.row["id"]: p.parts["taste"] for p in picks}
     # Langer Thriller hat denselben Regisseur wie der schlecht bewertete Krimi -> sinkt
@@ -94,7 +108,7 @@ def test_no_age_bias():
 def test_expiry_bonus(conn):
     soon = (date.today() + timedelta(days=3)).isoformat()
     conn.execute("UPDATE availability SET expires_at=? WHERE title_id='movie:4'", (soon,))
-    picks = recommend(conn, Answers(kind="dokudrama"), n=1, rng=random.Random(1))
+    picks = recommend(conn, Answers(kind="dokudrama"), n=1, seed=1)
     assert picks[0].expires_in == 3 and picks[0].parts["expiry"] == 1.0
 
 
@@ -111,10 +125,24 @@ def test_web_flow(tmp_path, monkeypatch):
         r = client.get("/vorschlaege", params={"mood": "lachen"})
         assert "Neue Komoedie" in r.text
         client.post("/feedback", data={"title_id": "movie:2", "action": "watching"})
-        assert "Hast du „Neue Komoedie“ geschaut?" in client.get("/").text
-        client.post("/feedback", data={"title_id": "movie:2", "action": "gut"})
-        assert "geschaut?" not in client.get("/").text
-        assert "Alter Krimi" in client.get("/erfassen", params={"q": "krimi"}).text
-        client.post("/erfassen", data={"media_type": "movie", "tmdb_id": 1, "action": "gut", "q": "krimi"})
-        assert "👍 Alter Krimi" in client.get("/erfassen").text
+        assert "Wie war „Neue Komoedie“?" in client.get("/").text
+        client.post("/feedback", data={"title_id": "movie:2", "action": "score", "score": "9"})
+        assert "Wie war" not in client.get("/").text
+        assert main.app.state.db.execute(
+            "SELECT rating FROM feedback WHERE title_id='movie:2'").fetchone()["rating"] == round(3.5 / 4.5, 3)
+        assert "Alter Krimi" in client.get("/bewerten", params={"q": "krimi"}).text
+        client.post("/bewerten", data={"media_type": "movie", "tmdb_id": 1, "action": "score", "score": "8", "q": "krimi"})
+        assert '<span class="score">8</span> Alter Krimi' in client.get("/bewerten").text
+        page = client.get("/bewerten").text
+        assert "Kennst du das?" in page and "Langer Thriller" in page
+        client.post("/bewerten", data={"title_id": "movie:5", "action": "unbekannt"})
+        assert "Langer Thriller" not in client.get("/bewerten").text
+        assert "Krimiserie" in client.get("/vorschlaege", params={"media": "tv"}).text
+        assert "Krimiserie" not in client.get("/vorschlaege").text
         assert "JustWatch" in client.get("/info").text
+
+
+def test_score_mapping():
+    from app.main import from_score, to_score
+    assert from_score(1) == -1 and from_score(10) == 1
+    assert all(to_score(from_score(v)) == v for v in range(1, 11))

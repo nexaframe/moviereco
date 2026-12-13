@@ -15,12 +15,14 @@ MOODS = {
     "action": {"label": "Action", "genres": {ACTION: 1.0, TV_ACTION: 1.0, ADVENTURE: 0.8, SCIFI: 0.7, TV_SCIFI: 0.7, FANTASY: 0.5}},
 }
 
+MEDIA = {"movie": "Filme", "tv": "Serien"}
+
+# Art innerhalb von Filme bzw. Serien
 KINDS = {
-    "film": "Film",
-    "serie": "Serie",
-    "doku": "Doku",
-    "truecrime": "True Crime",
-    "dokudrama": "Doku-Drama",
+    "fiktion": {"movie": "Spielfilm", "tv": "Serie"},
+    "doku": {"movie": "Doku", "tv": "Doku"},
+    "truecrime": {"movie": "True Crime", "tv": "True Crime"},
+    "dokudrama": {"movie": "Doku-Drama", "tv": "Doku-Drama"},
 }
 
 TRUE_CRIME_KEYWORDS = {"true crime", "serial killer", "murder investigation", "unsolved murder", "cold case"}

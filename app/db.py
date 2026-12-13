@@ -32,9 +32,13 @@ CREATE TABLE IF NOT EXISTS availability (
 );
 CREATE TABLE IF NOT EXISTS feedback (
     title_id TEXT PRIMARY KEY REFERENCES titles(id),
-    rating INTEGER,                   -- 1 gut, 0 okay, -1 schlecht, NULL = ohne Bewertung
+    rating REAL,                      -- -1 (Schrott) bis 1 (Meisterwerk), Schieber 1..10; NULL = ohne Bewertung
     status TEXT NOT NULL,             -- 'seen' | 'nope' | 'watching'
     updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rate_skip (
+    title_id TEXT PRIMARY KEY,        -- "Kenne ich nicht" im Bewerten-Bereich, nur dort ausgeblendet
+    skipped_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sync_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,7 +86,7 @@ def upsert_title(conn: sqlite3.Connection, t: dict) -> None:
     )
 
 
-def set_feedback(conn: sqlite3.Connection, title_id: str, status: str, rating: int | None) -> None:
+def set_feedback(conn: sqlite3.Connection, title_id: str, status: str, rating: float | None) -> None:
     conn.execute(
         """INSERT INTO feedback (title_id, rating, status, updated_at) VALUES (?, ?, ?, ?)
            ON CONFLICT(title_id) DO UPDATE SET rating=excluded.rating, status=excluded.status,

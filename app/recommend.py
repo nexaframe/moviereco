@@ -18,6 +18,7 @@ COLD_START_RATINGS = 30
 
 @dataclass
 class Answers:
+    media: str | None = "movie"     # 'movie' | 'tv' | None (beides)
     mood: str | None = None
     kind: str | None = None
     duration: str | None = None
@@ -88,10 +89,8 @@ def matches_kind(row: dict, kind: str | None) -> bool:
     is_doc = M.DOCUMENTARY in genres
     if kind in (None, ""):
         return True
-    if kind == "film":
-        return row["media_type"] == "movie" and not is_doc
-    if kind == "serie":
-        return row["media_type"] == "tv" and not is_doc
+    if kind == "fiktion":
+        return not is_doc
     if kind == "doku":
         return is_doc
     if kind == "truecrime":
@@ -136,8 +135,9 @@ def expiry_score(days: int | None) -> float:
 
 
 def recommend(conn: sqlite3.Connection, a: Answers, n: int = 3, exclude: set[str] | None = None,
-              rng: random.Random | None = None, today: date | None = None) -> list[Pick]:
-    rng = rng or random.Random()
+              seed: int | None = None, today: date | None = None) -> list[Pick]:
+    """Gleicher seed = gleiche Zufallsanteile je Titel. So bleiben beim Ueberspringen die anderen Vorschlaege stehen."""
+    seed = random.randrange(1 << 30) if seed is None else seed
     today = today or date.today()
     exclude = exclude or set()
     profile, n_rated = build_profile(conn)
@@ -154,6 +154,8 @@ def recommend(conn: sqlite3.Connection, a: Answers, n: int = 3, exclude: set[str
         row = _load(r)
         if row["id"] in exclude or set(row["genres"]) & M.EXCLUDE_ALWAYS:
             continue
+        if a.media and row["media_type"] != a.media:
+            continue
         if not matches_kind(row, a.kind) or not matches_duration(row, a.duration):
             continue
         if a.mood in M.MOODS and a.kind not in ("truecrime", "dokudrama", "doku"):
@@ -169,7 +171,7 @@ def recommend(conn: sqlite3.Connection, a: Answers, n: int = 3, exclude: set[str
             "taste": taste_score(row, profile, n_rated),
             "fit": fit_score(row, a),
             "expiry": expiry_score(days),
-            "random": rng.random(),
+            "random": random.Random(f"{seed}:{row['id']}").random(),
         }
         score = sum(WEIGHTS[k] * v for k, v in parts.items())
         picks.append(Pick(row=row, score=score, parts=parts,
@@ -184,4 +186,19 @@ def pending_question(conn: sqlite3.Connection) -> dict | None:
     r = conn.execute(
         """SELECT t.* FROM feedback f JOIN titles t ON t.id = f.title_id
            WHERE f.status = 'watching' ORDER BY f.updated_at LIMIT 1""").fetchone()
+    return _load(r) if r else None
+
+
+def next_to_rate(conn: sqlite3.Connection, media: str | None = "movie") -> dict | None:
+    """Bekannte Titel zuerst (viele TMDB-Stimmen), noch ohne Feedback und nicht uebersprungen."""
+    sql = """SELECT t.* FROM titles t
+             LEFT JOIN feedback f ON f.title_id = t.id
+             LEFT JOIN rate_skip s ON s.title_id = t.id
+             WHERE f.title_id IS NULL AND s.title_id IS NULL"""
+    params: list = []
+    if media:
+        sql += " AND t.media_type = ?"
+        params.append(media)
+    sql += " ORDER BY coalesce(t.vote_count, 0) DESC LIMIT 1"
+    r = conn.execute(sql, params).fetchone()
     return _load(r) if r else None

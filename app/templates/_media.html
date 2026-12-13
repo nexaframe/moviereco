@@ -1,0 +1,4 @@
+{# Umschalter Filme | Serien; target = Seite, extra = weitere Query-Parameter #}
+<nav class="segment">
+  {% for key, label in M.MEDIA.items() %}<a href="{{ target }}?media={{ key }}{{ extra or '' }}" class="{{ 'on' if media == key }}">{{ label }}</a>{% endfor %}
+</nav>

@@ -4,7 +4,7 @@ Private Web-App für den Homeserver: Nach ein paar Fragen schlägt sie drei Film
 
 - Konzept: [docs/KONZEPT.md](docs/KONZEPT.md)
 - Installation auf Proxmox: [docs/INSTALLATION.md](docs/INSTALLATION.md)
-- Stand: Phase 1 (Abgleich, Fragen, Vorschläge, Feedback, Gesehen erfassen)
+- Stand: Phase 1 (Abgleich, Umschalter Filme/Serien, Fragen, Vorschläge mit Überspringen, Rückfrage und Bewerten mit Schieber 1–10)
 
 ## Entwicklung
 

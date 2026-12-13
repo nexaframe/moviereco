@@ -1,0 +1,6 @@
+{# Schieber 1 bis 10. Erwartet: sid (eindeutige Id) #}
+<div class="slider">
+  <input type="range" name="score" min="1" max="10" value="6" id="s{{ sid }}"
+         oninput="document.getElementById('o{{ sid }}').textContent=this.value+' · '+['Schrott','Schwach','Mau','Naja','Geht so','Ganz okay','Gut','Sehr gut','Großartig','Meisterwerk'][this.value-1]">
+  <output id="o{{ sid }}">6 · Gut</output>
+</div>

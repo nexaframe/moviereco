@@ -1,6 +1,7 @@
 """Weboberflaeche (FastAPI, serverseitiges HTML)."""
-import json
 import os
+import random
+from urllib.parse import urlencode
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Form, Request
@@ -11,7 +12,7 @@ from fastapi.templating import Jinja2Templates
 from . import moods as M
 from .config import get_settings
 from .db import clear_feedback, connect, set_feedback, upsert_title
-from .recommend import Answers, pending_question, recommend
+from .recommend import Answers, next_to_rate, pending_question, recommend
 
 HERE = os.path.dirname(__file__)
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"))
@@ -31,11 +32,7 @@ app = FastAPI(title="MovieReco", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 
 
-def tmdb_url(row: dict) -> str:
-    return f"https://www.themoviedb.org/{row['media_type']}/{row['tmdb_id']}/watch?locale=DE"
-
-
-templates.env.globals.update(M=M, POSTER=POSTER, tmdb_url=tmdb_url)
+templates.env.globals.update(M=M, POSTER=POSTER)
 
 
 def _api(request: Request):
@@ -44,49 +41,84 @@ def _api(request: Request):
     return TMDB(s.tmdb_token, s.language, s.region)
 
 
+def _media(value: str) -> str:
+    return value if value in M.MEDIA else "movie"
+
+
 @app.get("/", response_class=HTMLResponse)
-def index(request: Request):
+def index(request: Request, media: str = "movie"):
     conn = request.app.state.db
     counts = conn.execute("SELECT count(DISTINCT title_id) AS n FROM availability").fetchone()["n"]
     return templates.TemplateResponse(request, "index.html", {
-        "pending": pending_question(conn), "available": counts,
+        "pending": pending_question(conn), "available": counts, "media": _media(media),
     })
 
 
 @app.get("/vorschlaege", response_class=HTMLResponse)
-def suggestions(request: Request, mood: str = "", kind: str = "", duration: str = "", depth: str = "",
-                exclude: str = ""):
+def suggestions(request: Request, media: str = "movie", mood: str = "", kind: str = "", duration: str = "",
+                depth: str = "", exclude: str = "", seed: int | None = None):
     conn = request.app.state.db
-    answers = Answers(mood or None, kind or None, duration or None, depth or None)
+    media = _media(media)
+    if seed is None:
+        seed = random.randrange(1 << 30)
+    answers = Answers(media, mood or None, kind or None, duration or None, depth or None)
     excluded = {e for e in exclude.split(",") if e}
-    picks = recommend(conn, answers, exclude=excluded)
-    shown = ",".join(sorted(excluded | {p.row["id"] for p in picks}))
+    picks = recommend(conn, answers, exclude=excluded, seed=seed)
+    query = {"media": media, "mood": mood, "kind": kind, "duration": duration, "depth": depth}
+    base = "/vorschlaege?" + urlencode(query)
     return templates.TemplateResponse(request, "results.html", {
-        "picks": picks, "answers": answers, "shown": shown,
-        "query": {"mood": mood, "kind": kind, "duration": duration, "depth": depth},
+        "picks": picks, "answers": answers, "query": query, "media": media,
+        # gleiche Liste, ein Titel mehr ausgeschlossen, gleicher seed -> nur dieser wird ersetzt
+        "skip_url": lambda tid: base + "&" + urlencode({"exclude": ",".join(sorted(excluded | {tid})), "seed": seed}),
+        "same_url": base + "&" + urlencode({"exclude": ",".join(sorted(excluded)), "seed": seed}),
+        "more_url": base + "&" + urlencode({"exclude": ",".join(sorted(excluded | {p.row["id"] for p in picks}))}),
     })
 
 
+FEEDBACK = {
+    "watching": ("watching", None), "gut": ("seen", 1), "okay": ("seen", 0), "schlecht": ("seen", -1),
+    "gesehen": ("seen", None), "nope": ("nope", None),
+}
+
+
+def from_score(score: int) -> float:
+    """Schieber 1..10 -> Bewertung -1..1 (5,5 = neutral)."""
+    score = min(10, max(1, int(score)))
+    return round((score - 5.5) / 4.5, 3)
+
+
+def to_score(rating: float) -> int:
+    return round(rating * 4.5 + 5.5)
+
+
+templates.env.globals.update(to_score=to_score)
+
+
+def _apply(conn, title_id: str, action: str, score: int | None) -> None:
+    if action == "score" and score is not None:
+        set_feedback(conn, title_id, "seen", from_score(score))
+    elif action in FEEDBACK:
+        status, rating = FEEDBACK[action]
+        set_feedback(conn, title_id, status, rating)
+
+
 @app.post("/feedback")
-def feedback(request: Request, title_id: str = Form(...), action: str = Form(...), back: str = Form("/")):
+def feedback(request: Request, title_id: str = Form(...), action: str = Form(...), back: str = Form("/"),
+             score: int | None = Form(None)):
     conn = request.app.state.db
-    mapping = {
-        "watching": ("watching", None), "gut": ("seen", 1), "okay": ("seen", 0), "schlecht": ("seen", -1),
-        "gesehen": ("seen", None), "nope": ("nope", None),
-    }
     if action == "nicht":
         clear_feedback(conn, title_id)  # doch nicht geschaut -> wieder vorschlagbar
-    elif action in mapping:
-        status, rating = mapping[action]
-        set_feedback(conn, title_id, status, rating)
+    else:
+        _apply(conn, title_id, action, score)
     if not back.startswith("/"):
         back = "/"
     return RedirectResponse(back, status_code=303)
 
 
-@app.get("/erfassen", response_class=HTMLResponse)
-def capture(request: Request, q: str = ""):
+@app.get("/bewerten", response_class=HTMLResponse)
+def rate(request: Request, media: str = "movie", q: str = ""):
     conn = request.app.state.db
+    media = _media(media)
     results, error = [], None
     if q.strip():
         try:
@@ -94,24 +126,33 @@ def capture(request: Request, q: str = ""):
         except Exception as exc:
             error = f"Suche bei TMDB fehlgeschlagen: {exc}"
     rated = conn.execute(
-        """SELECT t.title, t.year, t.media_type, f.rating, f.status, f.updated_at FROM feedback f
-           JOIN titles t ON t.id = f.title_id ORDER BY f.updated_at DESC LIMIT 30""").fetchall()
-    return templates.TemplateResponse(request, "capture.html", {
-        "q": q, "results": results, "error": error, "rated": rated,
+        """SELECT t.title, t.year, t.media_type, f.rating, f.status FROM feedback f
+           JOIN titles t ON t.id = f.title_id ORDER BY f.updated_at DESC LIMIT 20""").fetchall()
+    n_rated = conn.execute("SELECT count(*) AS n FROM feedback WHERE rating IS NOT NULL").fetchone()["n"]
+    return templates.TemplateResponse(request, "rate.html", {
+        "media": media, "q": q, "results": results, "error": error, "rated": rated, "n_rated": n_rated,
+        "card": None if q.strip() else next_to_rate(conn, media),
     })
 
 
-@app.post("/erfassen")
-def capture_post(request: Request, media_type: str = Form(...), tmdb_id: int = Form(...),
-                 action: str = Form(...), q: str = Form("")):
+@app.post("/bewerten")
+def rate_post(request: Request, action: str = Form(...), title_id: str = Form(""), media_type: str = Form(""),
+              tmdb_id: int = Form(0), media: str = Form("movie"), q: str = Form(""),
+              score: int | None = Form(None)):
     from .tmdb import normalize
     conn = request.app.state.db
-    tid = f"{media_type}:{tmdb_id}"
-    if not conn.execute("SELECT 1 FROM titles WHERE id = ?", (tid,)).fetchone():
-        upsert_title(conn, normalize(media_type, _api(request).details(media_type, tmdb_id)))
-    rating = {"gut": 1, "okay": 0, "schlecht": -1}.get(action)
-    set_feedback(conn, tid, "nope" if action == "nope" else "seen", rating)
-    return RedirectResponse(f"/erfassen?q={q}", status_code=303)
+    if not title_id:
+        title_id = f"{media_type}:{tmdb_id}"
+        if not conn.execute("SELECT 1 FROM titles WHERE id = ?", (title_id,)).fetchone():
+            upsert_title(conn, normalize(media_type, _api(request).details(media_type, tmdb_id)))
+            conn.commit()
+    if action == "unbekannt":
+        conn.execute("INSERT OR REPLACE INTO rate_skip (title_id, skipped_at) VALUES (?, datetime('now'))",
+                     (title_id,))
+        conn.commit()
+    else:
+        _apply(conn, title_id, action, score)
+    return RedirectResponse("/bewerten?" + urlencode({"media": _media(media), "q": q}), status_code=303)
 
 
 @app.get("/info", response_class=HTMLResponse)

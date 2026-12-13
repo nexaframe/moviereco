@@ -2,23 +2,28 @@
 {% block content %}
 {% if pending %}
 <section class="card ask">
-  <h2>Hast du „{{ pending.title }}“ geschaut?</h2>
-  <form method="post" action="/feedback" class="row">
+  <h2>Wie war „{{ pending.title }}“?</h2>
+  <form method="post" action="/feedback">
     <input type="hidden" name="title_id" value="{{ pending.id }}">
-    <button name="action" value="gut">👍 Gut</button>
-    <button name="action" value="okay">😐 Okay</button>
-    <button name="action" value="schlecht">👎 Schlecht</button>
-    <button name="action" value="nicht" class="quiet">Nicht geschaut</button>
+    <input type="hidden" name="back" value="/?media={{ media }}">
+    {% set sid = "recap" %}{% include "_slider.html" %}
+    <div class="row">
+      <button name="action" value="score" class="primary">Speichern</button>
+      <button name="action" value="nicht" class="quiet">Doch nicht geschaut</button>
+    </div>
   </form>
 </section>
 {% endif %}
 
+{% set target = "/" %}{% include "_media.html" %}
+
 <form method="get" action="/vorschlaege" class="questions">
+  <input type="hidden" name="media" value="{{ media }}">
   <fieldset><legend>Stimmung</legend>
     {% for key, m in M.MOODS.items() %}<label class="chip"><input type="radio" name="mood" value="{{ key }}"><span>{{ m.label }}</span></label>{% endfor %}
   </fieldset>
-  <fieldset><legend>Was?</legend>
-    {% for key, label in M.KINDS.items() %}<label class="chip"><input type="radio" name="kind" value="{{ key }}"><span>{{ label }}</span></label>{% endfor %}
+  <fieldset><legend>Art</legend>
+    {% for key, labels in M.KINDS.items() %}<label class="chip"><input type="radio" name="kind" value="{{ key }}"><span>{{ labels[media] }}</span></label>{% endfor %}
   </fieldset>
   <fieldset><legend>Zeit</legend>
     {% for key, label in M.DURATIONS.items() %}<label class="chip"><input type="radio" name="duration" value="{{ key }}"><span>{{ label }}</span></label>{% endfor %}
@@ -28,7 +33,7 @@
   </fieldset>
   <div class="row">
     <button type="submit" class="primary">Vorschläge zeigen</button>
-    <a class="button" href="/vorschlaege">Einfach überraschen</a>
+    <a class="button" href="/vorschlaege?media={{ media }}">Einfach überraschen</a>
   </div>
 </form>
 <p class="muted">{{ available }} Titel aktuell auf deinen Diensten.{% if not available %} Der erste Abgleich läuft noch oder ist fehlgeschlagen, siehe <a href="/info">Info</a>.{% endif %}</p>

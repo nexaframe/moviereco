@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+{% set target = "/bewerten" %}{% include "_media.html" %}
+<p class="muted">{{ n_rated }} bewertet.{% if n_rated < 30 %} Ab etwa 30 Bewertungen zählt nur noch dein Geschmack.{% endif %}</p>
+
+{% if card %}
+<article class="card pick">
+  {% if card.poster_path %}<img src="{{ POSTER }}{{ card.poster_path }}" alt="">{% else %}<div class="noposter"></div>{% endif %}
+  <div>
+    <p class="muted small">Kennst du das?</p>
+    <h2>{{ card.title }} <span class="muted">{{ card.year or "" }}</span></h2>
+    <p>{{ card.overview[:300] }}{% if card.overview|length > 300 %}…{% endif %}</p>
+  </div>
+  <form method="post" action="/bewerten" class="wide">
+    <input type="hidden" name="title_id" value="{{ card.id }}">
+    <input type="hidden" name="media" value="{{ media }}">
+    {% set sid = "card" %}{% include "_slider.html" %}
+    <div class="row">
+      <button name="action" value="score" class="primary">Bewerten</button>
+      <button name="action" value="unbekannt">Kenne ich nicht</button>
+      <button name="action" value="nope" class="quiet">Interessiert mich nicht</button>
+    </div>
+  </form>
+</article>
+{% elif not q %}
+<p>Gerade nichts zu bewerten. Nach dem nächsten Abgleich kommen neue Titel dazu.</p>
+{% endif %}
+
+<h2>Titel suchen</h2>
+<form method="get" action="/bewerten" class="row">
+  <input type="hidden" name="media" value="{{ media }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="z. B. einen Film, den du kürzlich gesehen hast">
+  <button type="submit">Suchen</button>
+</form>
+{% if error %}<p class="warn">{{ error }}</p>{% endif %}
+{% for r in results %}
+<div class="card hit">
+  {% if r.poster_path %}<img src="https://image.tmdb.org/t/p/w92{{ r.poster_path }}" alt="">{% else %}<div class="noposter small"></div>{% endif %}
+  <div>
+    <strong>{{ r.title or r.name }}</strong>
+    <span class="muted">{{ (r.release_date or r.first_air_date or "")[:4] }} · {{ "Serie" if r.media_type == "tv" else "Film" }}</span>
+    <form method="post" action="/bewerten">
+      <input type="hidden" name="media_type" value="{{ r.media_type }}">
+      <input type="hidden" name="tmdb_id" value="{{ r.id }}">
+      <input type="hidden" name="media" value="{{ media }}">
+      <input type="hidden" name="q" value="{{ q }}">
+      {% set sid = "h" ~ loop.index %}{% include "_slider.html" %}
+      <div class="row">
+        <button name="action" value="score">Bewerten</button>
+        <button name="action" value="nope" class="quiet">Nie vorschlagen</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endfor %}
+
+{% if rated %}
+<h2>Zuletzt bewertet</h2>
+<ul class="list">
+{% for r in rated %}
+  <li><span class="score">{{ to_score(r.rating) if r.rating is not none else "·" }}</span> {{ r.title }} <span class="muted">{{ r.year or "" }}{% if r.status == "watching" %} · schaust du gerade{% elif r.status == "nope" %} · nie vorschlagen{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
