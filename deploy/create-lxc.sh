@@ -34,13 +34,17 @@ read -r -s -p "Token: " TMDB_TOKEN; echo
 [ -n "$TMDB_TOKEN" ] || die "Kein Token eingegeben."
 
 say "Debian-Vorlage suchen"
+ARCH="$(dpkg --print-architecture)"   # amd64 auf dem Futro
 pveam update >/dev/null
-TEMPLATE="$(pveam available --section system | awk '{print $2}' | grep -E '^debian-13-standard' | sort -V | tail -1 || true)"
-[ -n "$TEMPLATE" ] || TEMPLATE="$(pveam available --section system | awk '{print $2}' | grep -E '^debian-12-standard' | sort -V | tail -1)"
-[ -n "$TEMPLATE" ] || die "Keine Debian-Vorlage gefunden."
+find_template() { pveam available --section system | awk '{print $2}' | grep -E "^debian-$1-standard_.*_${ARCH}\.tar" | sort -V | tail -1; }
+TEMPLATE="$(find_template 13 || true)"
+[ -n "$TEMPLATE" ] || TEMPLATE="$(find_template 12 || true)"
+[ -n "$TEMPLATE" ] || die "Keine Debian-Vorlage für $ARCH gefunden."
 if ! pveam list "$TEMPLATE_STORAGE" | grep -q "$TEMPLATE"; then
-  pveam download "$TEMPLATE_STORAGE" "$TEMPLATE"
+  say "Vorlage herunterladen (ca. 130 MB)"
+  pveam download "$TEMPLATE_STORAGE" "$TEMPLATE" || die "Download der Vorlage fehlgeschlagen. Nichts angelegt."
 fi
+pveam list "$TEMPLATE_STORAGE" | grep -q "$TEMPLATE" || die "Vorlage $TEMPLATE fehlt nach dem Download. Nichts angelegt."
 echo "Vorlage: $TEMPLATE"
 
 NET="name=eth0,bridge=$BRIDGE,ip=$IP"
