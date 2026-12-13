@@ -51,7 +51,11 @@ class TMDB:
 
     def details(self, media_type: str, tmdb_id: int) -> dict:
         extra = "keywords,credits"
-        return self.get(f"/{media_type}/{tmdb_id}", append_to_response=extra)
+        d = self.get(f"/{media_type}/{tmdb_id}", append_to_response=extra)
+        if not d.get("overview"):
+            # Kein deutscher Kurztext: englischen nehmen, damit jede Kachel sagt, worum es geht
+            d["overview"] = self.get(f"/{media_type}/{tmdb_id}", language="en-US").get("overview") or ""
+        return d
 
     def search(self, query: str) -> list[dict]:
         res = self.get("/search/multi", query=query, include_adult="false").get("results", [])
