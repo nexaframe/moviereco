@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Gesehen erfassen</h1>
+<p class="muted">Bewerte Filme und Serien, die du kennst. Je mehr, desto besser passen die Vorschläge. Ab etwa 30 Bewertungen zählt nur noch dein Geschmack.</p>
+<form method="get" action="/erfassen" class="row">
+  <input type="search" name="q" value="{{ q }}" placeholder="Titel suchen" autofocus>
+  <button type="submit">Suchen</button>
+</form>
+{% if error %}<p class="warn">{{ error }}</p>{% endif %}
+{% for r in results %}
+<div class="card hit">
+  {% if r.poster_path %}<img src="https://image.tmdb.org/t/p/w92{{ r.poster_path }}" alt="">{% endif %}
+  <div>
+    <strong>{{ r.title or r.name }}</strong>
+    <span class="muted">{{ (r.release_date or r.first_air_date or "")[:4] }} · {{ "Serie" if r.media_type == "tv" else "Film" }}</span>
+    <form method="post" action="/erfassen" class="row">
+      <input type="hidden" name="media_type" value="{{ r.media_type }}">
+      <input type="hidden" name="tmdb_id" value="{{ r.id }}">
+      <input type="hidden" name="q" value="{{ q }}">
+      <button name="action" value="gut">👍</button>
+      <button name="action" value="okay">😐</button>
+      <button name="action" value="schlecht">👎</button>
+      <button name="action" value="nope" class="quiet">Interessiert mich nicht</button>
+    </form>
+  </div>
+</div>
+{% endfor %}
+{% if rated %}
+<h2>Zuletzt erfasst</h2>
+<ul class="list">
+{% for r in rated %}
+  <li>{{ {1: "👍", 0: "😐", -1: "👎"}.get(r.rating, "·") }} {{ r.title }} <span class="muted">{{ r.year or "" }}{% if r.status == "watching" %} · schaust du gerade{% elif r.status == "nope" %} · nein danke{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

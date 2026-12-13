@@ -1,0 +1,15 @@
+[Unit]
+Description=MovieReco Abgleich mit TMDB
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=moviereco
+WorkingDirectory=/opt/moviereco
+EnvironmentFile=/etc/moviereco.env
+ExecStart=/opt/moviereco/.venv/bin/python -m app.sync
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/moviereco

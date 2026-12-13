@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+{% set back = "/vorschlaege?mood=" ~ query.mood ~ "&kind=" ~ query.kind ~ "&duration=" ~ query.duration ~ "&depth=" ~ query.depth %}
+{% if not picks %}
+<p>Nichts gefunden. Versuch es mit weniger Antworten oder <a href="/vorschlaege">lass dich überraschen</a>.</p>
+{% endif %}
+{% for p in picks %}
+<article class="card pick">
+  {% if p.row.poster_path %}<img src="{{ POSTER }}{{ p.row.poster_path }}" alt="" loading="lazy">{% else %}<div class="noposter"></div>{% endif %}
+  <div>
+    <h2>{{ p.row.title }} <span class="muted">{{ p.row.year or "" }}</span></h2>
+    <p class="meta">
+      {% for s in p.services %}<span class="svc">{{ s }}</span>{% endfor %}
+      {% if p.expires_in is not none and p.expires_in <= 14 %}<span class="warn">nur noch {{ p.expires_in }} Tage</span>{% endif %}
+      {% if p.row.media_type == "tv" %}Serie{% if p.row.seasons %}, {{ p.row.seasons }} Staffel{{ "n" if p.row.seasons != 1 }}{% endif %}{% else %}Film{% endif %}
+      {% if p.row.runtime %} · {{ p.row.runtime }} Min{% endif %}
+    </p>
+    <p>{{ p.row.overview[:400] }}{% if p.row.overview|length > 400 %}…{% endif %}</p>
+  </div>
+    <form method="post" action="/feedback" class="row">
+      <input type="hidden" name="title_id" value="{{ p.row.id }}">
+      <input type="hidden" name="back" value="{{ back }}&exclude={{ shown }}">
+      <button name="action" value="watching" class="primary">Schaue ich</button>
+      <button name="action" value="gut">Schon gesehen 👍</button>
+      <button name="action" value="schlecht">Schon gesehen 👎</button>
+      <button name="action" value="nope" class="quiet">Nein danke</button>
+      <a class="quiet small" href="{{ tmdb_url(p.row) }}" target="_blank" rel="noopener">Wo läuft das?</a>
+    </form>
+</article>
+{% endfor %}
+<div class="row">
+  <a class="button" href="{{ back }}&exclude={{ shown }}">Andere Vorschläge</a>
+  <a class="button quiet" href="/">Neue Fragen</a>
+</div>
+{% endblock %}
