@@ -91,10 +91,10 @@ Die App nutzt das „Lesezugriffstoken (API Read Access Token)“.
 - Proxmox-LXC ohne Docker.
 - Ein Nutzer, kein Login.
 - Filme, Serien und Dokus (True Crime, Doku-Drama).
+- WOW bleibt drin, auch ohne Ablaufdaten (Michael zahlt und nutzt es).
+- TMDB-Zugang ist beantragt.
 - Geschmack aus eigenem Feedback statt externer Wertung; neue Filme nicht benachteiligen; bald ablaufende Titel bevorzugen.
 
 ## Offen
 
-- TMDB-Konto und Lesezugriffstoken.
 - IP und Container-ID für den neuen LXC.
-- WOW trotz fehlender Ablaufdaten drinlassen? (Vorschlag: ja)
